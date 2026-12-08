@@ -1,7 +1,7 @@
 # API de leitura para indicadores externos — Design
 
 Data: 2026-12-03
-Status: proposta, aguardando aprovação
+Status: substituída por `2026-12-08-api-leitura-copia-backup-design.md` (restrição: o Scale não pode ser alterado)
 
 ---
 
