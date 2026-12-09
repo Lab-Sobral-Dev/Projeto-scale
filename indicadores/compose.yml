@@ -24,8 +24,34 @@ services:
       resources:
         limits: {cpus: "0.5", memory: 512M}
 
+  ind_loader:
+    image: postgres:15
+    restart: unless-stopped
+    command: ["bash", "/app/loop.sh"]
+    environment:
+      PGHOST: ind_db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      IDADE_MIN_MINUTOS: ${IDADE_MIN_MINUTOS:-10}
+      INTERVALO_SEGUNDOS: ${INTERVALO_SEGUNDOS:-3600}
+    volumes:
+      - ./loader:/app:ro
+      - ./sql:/sql:ro
+      - backups:/backups:ro
+    depends_on:
+      ind_db: {condition: service_healthy}
+    networks: [ind_rede]
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256M}
+
 volumes:
   ind_pgdata:
+  # Backups gerados pelo Scale. Só leitura; external: nunca é apagado por "down -v".
+  backups:
+    external: true
+    name: projeto-scale_backups_volume
 
 networks:
   ind_rede:

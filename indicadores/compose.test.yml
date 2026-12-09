@@ -1,2 +1,7 @@
 # Override de teste: usado só por tests/run.sh, projeto scale-ind-test.
-services: {}
+services:
+  ind_loader:
+    command: ["sleep", "infinity"]
+    volumes:
+      # substitui o volume real de backups por uma pasta com fixtures
+      - ./tests/.backups:/backups:ro
