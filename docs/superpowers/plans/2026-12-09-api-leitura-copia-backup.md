@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Publicar, em `https://indicadores-scale.laboratoriosobral.com.br`, uma API HTTP somente leitura com indicadores do Scale, alimentada por uma cópia do backup diário de produção, sem alterar o Scale.
+**Goal:** Publicar, em `https://indicadores-scale.laboratoriosobral.com`, uma API HTTP somente leitura com indicadores do Scale, alimentada por uma cópia do backup diário de produção, sem alterar o Scale.
 
 **Architecture:** Projeto Docker Compose separado (`scale-indicadores`) com quatro serviços: `ind_db` (Postgres da cópia), `ind_loader` (restaura o backup mais novo em `scale_new`, aplica o schema `api`, valida e troca para `scale`), `ind_api` (PostgREST sobre o schema `api`, sem papel anônimo) e `ind_proxy` (nginx que troca `X-API-Key` por um JWT interno). O nginx do host faz só TLS.
 
@@ -325,7 +325,7 @@ codigos=$(docker compose exec -T ind_teste curl -s -o /dev/null -w '%{http_code}
 
 **Interfaces:**
 - Consumes: tudo acima.
-- Produces: `deploy/nginx-host.conf` — `server_name indicadores-scale.laboratoriosobral.com.br`, `proxy_pass http://127.0.0.1:8093`, `X-Forwarded-For`/`X-Real-IP`, bloco `# allow <IP da empresa>; deny all;` comentado, porta 80 só (o certbot acrescenta o 443).
+- Produces: `deploy/nginx-host.conf` — `server_name indicadores-scale.laboratoriosobral.com`, `proxy_pass http://127.0.0.1:8093`, `X-Forwarded-For`/`X-Real-IP`, bloco `# allow <IP da empresa>; deny all;` comentado, porta 80 só (o certbot acrescenta o 443).
 - Produces: `README.md` em duas partes. **Operação:** subir, ver logs, rodar carga manual (`docker compose exec ind_loader /app/carregar.sh`), criar/revogar chave, trocar segredo do JWT, onde ver falhas (`/meta`, `docker compose logs ind_loader`). **Consumo (para o SBR-custos):** URL base, cabeçalho `X-API-Key`, as 5 rotas com colunas e unidades (g, horário de Fortaleza), filtros PostgREST (`?dia=gte.2026-11-01&dia=lt.2026-12-01`, `select=`, `order=`), paginação (`limit`/`offset`, máximo 10000 por resposta, `Prefer: count=exact` → total no `Content-Range`), códigos 401/405/429, regra de defasagem (cópia do backup das 22:00; alertar se `dados_ate` tiver mais de 36 h), exemplo `curl`.
 
 - [ ] **Step 1: Escrever** `deploy/nginx-host.conf` e `README.md`.
@@ -334,6 +334,6 @@ codigos=$(docker compose exec -T ind_teste curl -s -o /dev/null -w '%{http_code}
 - [ ] **Step 4: Subir** `docker compose up -d` e forçar a 1ª carga: `docker compose exec ind_loader /app/carregar.sh`. Esperado no log: `status=ok`. Registrar a duração e `docker exec` + `select pg_size_pretty(pg_database_size('scale'))` (meta da fase 1 do spec).
 - [ ] **Step 5: Conferir** contra a produção (só leitura): total de pesagens e soma de `liquido` do dia anterior em `scale_db` = soma de `pesagens`/`liquido_total_g` em `api.pesagens_dia` para o mesmo dia.
 - [ ] **Step 6: Criar a chave** `scripts/nova_chave.sh sbr-custos` e testar local: `curl -s -H "X-API-Key: <chave>" http://127.0.0.1:8093/meta` → 200 com o arquivo do dia.
-- [ ] **Step 7: Passar ao usuário** (exige sudo e DNS, não executar): registro DNS `indicadores-scale` → IP da VPS; `sudo cp deploy/nginx-host.conf /etc/nginx/sites-available/indicadores-scale && sudo ln -s ../sites-available/indicadores-scale /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d indicadores-scale.laboratoriosobral.com.br`. Depois: `curl -s -o /dev/null -w '%{http_code}' https://indicadores-scale.laboratoriosobral.com.br/meta` → 401 sem chave, 200 com.
+- [ ] **Step 7: Passar ao usuário** (exige sudo e DNS, não executar): registro DNS `indicadores-scale` → IP da VPS; `sudo cp deploy/nginx-host.conf /etc/nginx/sites-available/indicadores-scale && sudo ln -s ../sites-available/indicadores-scale /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d indicadores-scale.laboratoriosobral.com`. Depois: `curl -s -o /dev/null -w '%{http_code}' https://indicadores-scale.laboratoriosobral.com/meta` → 401 sem chave, 200 com.
 - [ ] **Step 8: No dia seguinte**, conferir que a carga das ~22:10 rodou sozinha (`/meta.arquivo` = `db-<hoje>-22*.sql.gz`).
 - [ ] **Step 9: Commit** — `docs(indicadores): deploy e guia de consumo da API`.

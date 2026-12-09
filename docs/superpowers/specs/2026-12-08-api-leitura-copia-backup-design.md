@@ -26,7 +26,7 @@ O Scale não recebe nenhuma linha de código nem de configuração.
 | O Scale pode ser alterado? | Não |
 | Quem consome? | SBR-custos, servidor interno da empresa (fora da VPS) |
 | Autenticação | Chave de API no cabeçalho `X-API-Key`, validada pelo `ind_proxy` |
-| Endereço | `indicadores-scale.laboratoriosobral.com.br` |
+| Endereço | `indicadores-scale.laboratoriosobral.com` |
 | Horário do backup de produção | 22:00 (Fortaleza), diário — alterado em 2026-12-09 só por configuração (`BackupConfig`), sem código |
 
 ## 3. Objetivos
@@ -206,7 +206,7 @@ teria de ser regravada a cada carga, porque o banco é recriado todo dia.
 ### 8.6 Exposição
 
 `ind_proxy` publica só em `127.0.0.1:8093`. O nginx do host atende
-`indicadores-scale.laboratoriosobral.com.br` com HTTPS (certbot) e encaminha
+`indicadores-scale.laboratoriosobral.com` com HTTPS (certbot) e encaminha
 para essa porta. A configuração do host exige `sudo` e fica com quem tem a
 senha; o arquivo vai pronto no repositório.
 

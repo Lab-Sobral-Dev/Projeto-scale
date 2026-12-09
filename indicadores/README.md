@@ -15,13 +15,13 @@ SBR-custos ─HTTPS + X-API-Key─▶ nginx do host ─▶ ind_proxy ─JWT─�
 
 ## Parte 1 — Consumo (para o SBR-custos)
 
-**URL base:** `https://indicadores-scale.laboratoriosobral.com.br`
+**URL base:** `https://indicadores-scale.laboratoriosobral.com`
 
 **Autenticação:** cabeçalho `X-API-Key: <chave>` em toda requisição.
 
 ```bash
 curl -s -H "X-API-Key: $CHAVE" \
-  "https://indicadores-scale.laboratoriosobral.com.br/pesagens_dia?dia=gte.2026-11-01&dia=lt.2026-12-01&order=dia"
+  "https://indicadores-scale.laboratoriosobral.com/pesagens_dia?dia=gte.2026-11-01&dia=lt.2026-12-01&order=dia"
 ```
 
 Respostas são **arrays JSON**. Números saem como número; massa sempre em **gramas**;
@@ -130,13 +130,13 @@ Novo `IND_JWT_SECRET` no `.env` → `bash scripts/gerar_jwt.sh` → novo `IND_JW
 
 ### Publicar o endereço (exige sudo)
 
-1. DNS: registro `A` de `indicadores-scale.laboratoriosobral.com.br` → IP da VPS.
+1. DNS: registro `A` de `indicadores-scale.laboratoriosobral.com` → IP da VPS.
 2. No host:
    ```bash
    sudo cp deploy/nginx-host.conf /etc/nginx/sites-available/indicadores-scale
    sudo ln -s /etc/nginx/sites-available/indicadores-scale /etc/nginx/sites-enabled/
    sudo nginx -t && sudo systemctl reload nginx
-   sudo certbot --nginx -d indicadores-scale.laboratoriosobral.com.br
+   sudo certbot --nginx -d indicadores-scale.laboratoriosobral.com
    ```
 3. Conferir: sem chave → 401; com chave → 200.
 
