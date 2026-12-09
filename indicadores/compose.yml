@@ -3,7 +3,10 @@ name: scale-indicadores
 
 services:
   ind_db:
-    image: postgres:15
+    # Tag exata, nunca "postgres:15": essa tag é a do scale_db; dar pull nela mudaria a
+    # versão usada na próxima recriação do Scale. 15.18 = versão do pg_dump do scale_backend
+    # (psql mais antigo que 15.14 não entende o \restrict que ele grava no backup).
+    image: postgres:15.18
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -25,7 +28,7 @@ services:
         limits: {cpus: "0.5", memory: 512M}
 
   ind_loader:
-    image: postgres:15
+    image: postgres:15.18  # ver ind_db
     restart: unless-stopped
     command: ["bash", "/app/loop.sh"]
     environment:

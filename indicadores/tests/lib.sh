@@ -23,7 +23,9 @@ sql_leitor() {  # <query> — como ind_autenticador no banco scale, papel ind_le
 limpar_backups() { rm -f "$BACKUPS"/*; }
 
 montar_backup() {  # <dados_x> <nome.sql.gz> [idade_min=60]
-  cat "$FIXTURES/schema.sql" "$FIXTURES/$1.sql" | gzip > "$BACKUPS/$2"
+  # Igual ao backup real: o pg_dump >= 15.14 do scale_backend envolve o dump em \restrict/\unrestrict.
+  { printf '\\restrict chaveTeste123\n'; cat "$FIXTURES/schema.sql" "$FIXTURES/$1.sql"; printf '\\unrestrict chaveTeste123\n'; } \
+    | gzip > "$BACKUPS/$2"
   touch -d "-${3:-60} min" "$BACKUPS/$2"
 }
 
