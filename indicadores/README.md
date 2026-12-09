@@ -35,6 +35,7 @@ datas no horário de **Fortaleza** (`-03:00`).
 | `GET /pesagens_dia` | dia × balança × produto × pesador | `dia`, `balanca_id`, `balanca`, `produto_id`, `produto`, `pesador`, `pesagens`, `liquido_total_g`, `liquido_medio_g` |
 | `GET /consumo_mp_dia` | dia × matéria-prima | `dia`, `materia_prima_id`, `materia_prima`, `codigo_interno`, `pesagens`, `consumido_g` |
 | `GET /ops_status` | dia de criação × status × produto | `dia_criacao`, `status` (`aberta`, `em_andamento`, `concluida`, `cancelada`), `produto_id`, `produto`, `ops`, `horas_media_conclusao` (null sem OP concluída) |
+| `GET /ops` | OP | `op_id`, `op_numero`, `lote`, `status`, `produto_id`, `produto`, `criada_em`, `primeira_pesagem_em`, `ultima_pesagem_em` (null sem pesagem), `concluida_em`, `pesagens`, `pesado_total_g` |
 | `GET /aderencia_item` | item de OP | `item_op_id`, `op_id`, `op_numero`, `lote`, `op_status`, `produto`, `materia_prima_id`, `materia_prima`, `unidade`, `necessario_g`, `pesado_g`, `desvio_g`, `desvio_pct`, `fora_tolerancia` (desvio > 5%; null quando o necessário é 0) |
 
 ### Filtros, colunas e ordem (sintaxe PostgREST)
@@ -109,6 +110,7 @@ docker compose exec ind_loader bash /app/carregar.sh   # 1ª carga sem esperar a
 | estado | `docker compose ps` |
 | log das cargas | `docker compose logs --tail=50 ind_loader` (linhas `carga arquivo=… status=…`) |
 | forçar carga | `docker compose exec ind_loader bash /app/carregar.sh` |
+| recarregar o mesmo backup (após mudar `sql/`) | `docker compose exec -e FORCAR=1 ind_loader bash /app/carregar.sh` |
 | histórico de cargas | `docker compose exec ind_db psql -U ind_admin -d scale -c "select * from api.carga order by iniciado_em desc limit 20"` |
 | acessos | `docker compose logs --tail=50 ind_proxy` (mostra o consumidor, nunca a chave) |
 | atualizar código | `git pull` na raiz do repositório, depois `docker compose up -d` **aqui** |

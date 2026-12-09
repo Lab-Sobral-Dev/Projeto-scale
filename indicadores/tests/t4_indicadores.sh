@@ -19,6 +19,13 @@ assert_eq "1|0.000000|0.00|f
 3|-500.000000|-100.00|t
 4|0.000000||" \
   "$(q "select item_op_id,desvio_g,desvio_pct,fora_tolerancia from api.aderencia_item order by 1")" "aderência e necessário zero"
+assert_eq "OP-1|L1|concluida|Produto X|2026-01-05 08:00:00-03|2026-01-05 09:00:00-03|2026-01-05 21:30:00-03|2026-01-05 12:00:00-03|3|1009.000000
+OP-2|L2|em_andamento|Produto X|2026-01-05 09:00:00-03||||0|0" \
+  "$(q "select op_numero,lote,status,produto,criada_em,primeira_pesagem_em,ultima_pesagem_em,concluida_em,pesagens,pesado_total_g from api.ops order by op_id")" \
+  "ops: primeira e última pesagem (OP sem pesagem fica null/0)"
+assert_eq "op_id,op_numero,lote,status,produto_id,produto,criada_em,primeira_pesagem_em,ultima_pesagem_em,concluida_em,pesagens,pesado_total_g" \
+  "$(sql scale "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema='api' and table_name='ops'")" \
+  "colunas de ops"
 assert_eq "dia,balanca_id,balanca,produto_id,produto,pesador,pesagens,liquido_total_g,liquido_medio_g" \
   "$(sql scale "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema='api' and table_name='pesagens_dia'")" \
   "colunas de pesagens_dia"

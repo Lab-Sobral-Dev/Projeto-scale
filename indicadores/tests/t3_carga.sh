@@ -39,3 +39,6 @@ sql postgres "create database scale_old"
 carregar
 assert_eq "db-20260108-220000.sql.gz" "$(sql_leitor "select arquivo from api.meta")" "recupera troca interrompida"
 assert_eq "f" "$(sql postgres "select exists(select 1 from pg_database where datname='scale_old')")" "scale_old removido na recuperação"
+# FORCAR=1 recarrega o mesmo arquivo (para publicar mudança nos SQL sem esperar o próximo backup)
+"${DC[@]}" exec -T -e FORCAR=1 ind_loader bash /app/carregar.sh
+assert_eq "2" "$(sql scale "select count(*) from api.carga where status='ok' and arquivo='db-20260108-220000.sql.gz'")" "FORCAR=1 recarrega o mesmo arquivo"

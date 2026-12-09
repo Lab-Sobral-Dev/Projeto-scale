@@ -58,7 +58,7 @@ main() {
     n=$(psql_q -d scale -v arq="$ARQUIVO" 2>"$err" <<< \
         "select count(*) from api.carga where status = 'ok' and arquivo = :'arq'") \
       || falhar consulta "consulta api.carga: $(tail -c 300 "$err")"
-    [[ "$n" == 0 ]] || { log "já carregado: $ARQUIVO"; exit 0; }
+    [[ "$n" == 0 || "${FORCAR:-0}" == 1 ]] || { log "já carregado: $ARQUIVO"; exit 0; }
   fi
 
   # 3. integridade do gzip

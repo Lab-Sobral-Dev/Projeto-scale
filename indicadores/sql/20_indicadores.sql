@@ -74,6 +74,32 @@ JOIN public.registro_ordemproducao op ON op.id = i.op_id
 JOIN public.registro_produto pr       ON pr.id = op.produto_id
 JOIN public.registro_materiaprima mp  ON mp.id = i.materia_prima_id;
 
-GRANT SELECT ON api.pesagens_dia, api.consumo_mp_dia, api.ops_status, api.aderencia_item TO ind_leitor;
+-- Um registro por OP, com a primeira e a última pesagem (null/0 se ainda não houve pesagem).
+-- LATERAL: filtro por OP não agrega as pesagens das outras.
+CREATE VIEW api.ops WITH (security_barrier) AS
+SELECT op.id               AS op_id,
+       op.numero           AS op_numero,
+       op.lote,
+       op.status,
+       pr.id               AS produto_id,
+       pr.nome             AS produto,
+       op.criada_em,
+       pe.primeira         AS primeira_pesagem_em,
+       pe.ultima           AS ultima_pesagem_em,
+       op.concluida_em,
+       pe.pesagens,
+       pe.pesado_total_g
+FROM public.registro_ordemproducao op
+JOIN public.registro_produto pr ON pr.id = op.produto_id
+CROSS JOIN LATERAL (
+  SELECT min(p.data_hora)            AS primeira,
+         max(p.data_hora)            AS ultima,
+         count(*)                    AS pesagens,
+         coalesce(sum(p.liquido), 0) AS pesado_total_g
+  FROM public.registro_pesagem p
+  WHERE p.op_id = op.id
+) pe;
+
+GRANT SELECT ON api.pesagens_dia, api.consumo_mp_dia, api.ops_status, api.aderencia_item, api.ops TO ind_leitor;
 
 RESET ROLE;
