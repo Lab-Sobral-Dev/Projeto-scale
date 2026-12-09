@@ -24,6 +24,7 @@ O Scale não recebe nenhuma linha de código nem de configuração.
 | Defasagem de até 1 dia é aceitável para o consumidor? | Sim |
 | Onde roda a cópia? | Mesma VPS do Scale |
 | O Scale pode ser alterado? | Não |
+| Horário do backup de produção | 22:00 (Fortaleza), diário — alterado em 2026-12-09 só por configuração (`BackupConfig`), sem código |
 
 ## 3. Objetivos
 
@@ -216,15 +217,26 @@ tem throttle próprio.
 4. PostgREST, JWT próprio, proxy no host.
 5. Demais views e documentação de consumo para o outro projeto.
 
-## 10. A confirmar na VPS antes do plano
+## 10. Levantamento na VPS (2026-12-09)
 
-- Nome real do volume de backups (`docker volume ls`).
-- Horário configurado em `BackupConfig` (define o horário do cron e a
-  defasagem real).
-- `retention_days` atual — se for 0 ou muito curto, o loader pode não achar
-  arquivo.
-- Tamanho do último `db-*.sql.gz` e memória livre na VPS.
-- Qual proxy reverso atende o host hoje.
+| Item | Valor |
+|---|---|
+| Volume de backups | `projeto-scale_backups_volume` (arquivos `644`, legíveis em `:ro`) |
+| Agenda | Era intervalo de 24 h caindo às 15:24, no meio do expediente. `BackupConfig` não tinha linha. Criada em 2026-12-09: diário às **22:00**, retenção 30 dias |
+| Pesagens por hora (60 dias) | 08h–17h; última às 17:52. Backup às 22:00 pega o dia completo |
+| Retenção atual | 31 dumps prod + 31 hml |
+| Tamanho | dump prod ~1,4 MB gz; banco `scale` 58 MB |
+| Host | 2 vCPU, 7,8 GB RAM (~4,3 GB livres), sem swap; 55 GB livres em disco; VPS compartilhada com ~10 projetos |
+| Proxy | nginx do host + certbot. `apiscale.laboratoriosobral.com.br` **já existe e aponta para o Scale** — a API de leitura precisa de outro nome |
+| Acesso | SSH por chave; `sudo` exige senha (nginx/certbot ficam com quem tem a senha) |
+
+Consequências: com dump de ~1,4 MB o restore leva segundos, então a
+preocupação com disputa de recurso é pequena; a cópia fica disponível por volta
+das 23:00 com o dia anterior completo.
+
+Em aberto: quem é o consumidor (se for o BI-sobral, na mesma VPS, a leitura
+pode ser pela rede Docker interna, sem subdomínio nem HTTPS público) e a
+aprovação do JWT próprio (8.5).
 
 ## 11. Fora do escopo, registrado
 
