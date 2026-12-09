@@ -1,0 +1,32 @@
+# Carga: restore, schema api, checagens, troca atômica e histórico (spec 8.2).
+limpar_backups; sql postgres "drop database if exists scale with (force)"
+montar_backup dados_a db-20260105-220000.sql.gz
+carregar
+assert_eq "db-20260105-220000.sql.gz|2026-01-05 22:00:00-03|2026-01-05 21:30:00-03" \
+  "$(sql_leitor "select arquivo, backup_em, dados_ate from api.meta")" "1ª carga publicada"
+assert_eq "1" "$(sql scale "select count(*) from api.carga where status='ok'")" "uma carga ok"
+
+carregar   # mesmo arquivo
+assert_eq "1" "$(sql scale "select count(*) from api.carga")" "mesmo arquivo não recarrega"
+
+montar_backup dados_b db-20260106-220000.sql.gz
+carregar || true
+assert_eq "db-20260105-220000.sql.gz" "$(sql_leitor "select arquivo from api.meta")" "regressão de dados_ate não troca"
+assert_eq "f" "$(sql postgres "select exists(select 1 from pg_database where datname='scale_new')")" "scale_new descartado"
+assert_eq "1" "$(sql scale "select count(*) from api.carga where status='falha' and erro like '%dados_ate%'")" "falha registrada"
+rm "$BACKUPS/db-20260106-220000.sql.gz"
+
+printf 'lixo' > "$BACKUPS/db-20260107-220000.sql.gz"; touch -d '-60 min' "$BACKUPS/db-20260107-220000.sql.gz"
+carregar || true
+assert_eq "db-20260105-220000.sql.gz" "$(sql_leitor "select arquivo from api.meta")" "gzip corrompido não troca"
+assert_eq "t" "$(sql_leitor "select ultima_falha_erro is not null from api.meta")" "meta mostra a falha"
+rm "$BACKUPS/db-20260107-220000.sql.gz"
+
+montar_backup dados_c db-20260108-220000.sql.gz
+carregar
+assert_eq "db-20260108-220000.sql.gz|2026-01-07 10:00:00-03|" \
+  "$(sql_leitor "select arquivo, dados_ate, ultima_falha_erro from api.meta")" "nova carga troca e zera falha"
+assert_eq "ok,falha,falha,ok" "$(sql scale "select string_agg(status, ',' order by iniciado_em) from api.carga")" "histórico preservado"
+assert_eq "f" "$(sql postgres "select exists(select 1 from pg_database where datname in ('scale_new','scale_old'))")" "sem bancos sobrando"
+if sql_leitor "select 1 from api.carga" >/dev/null 2>&1; then echo "  FALHOU: leitor leu api.carga"; exit 1; fi
+echo "  ok: leitor não lê api.carga"

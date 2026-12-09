@@ -13,4 +13,100 @@ selecionar_arquivo() {
   printf '%s/%s\n' "$dir" "$arquivo"
 }
 
+log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+psql_q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+existe_db() { [[ "$(psql_q -d postgres -c "select 1 from pg_database where datname = '$1'")" == 1 ]]; }
+
+# Registra a falha no banco publicado (se houver), descarta scale_new e encerra com 1.
+falhar() {
+  local erro=${1//$'\n'/ }
+  log "carga arquivo=$ARQUIVO status=falha duracao=$(( $(date +%s) - INICIO ))s erro=$erro"
+  if existe_db scale; then
+    psql_q -d scale -v arq="$ARQUIVO" -v ini="$INICIO_TS" -v erro="$erro" >/dev/null <<'SQL' || true
+INSERT INTO api.carga (arquivo, iniciado_em, concluido_em, status, erro)
+VALUES (:'arq', :'ini', now(), 'falha', :'erro');
+SQL
+  fi
+  psql_q -d postgres -c "drop database if exists scale_new with (force)" 2>/dev/null || true
+  exit 1
+}
+
+main() {
+  exec 9>/tmp/carga.lock
+  flock -n 9 || { log "outra carga em andamento; saindo"; exit 0; }
+
+  local caminho
+  caminho=$(selecionar_arquivo /backups "${IDADE_MIN_MINUTOS:-10}") || { log "nenhum backup elegível"; exit 0; }
+  ARQUIVO=$(basename "$caminho")
+
+  if existe_db scale && [[ "$(psql_q -d scale -v arq="$ARQUIVO" <<< \
+       "select count(*) from api.carga where status = 'ok' and arquivo = :'arq'")" != 0 ]]; then
+    log "já carregado: $ARQUIVO"; exit 0
+  fi
+
+  INICIO=$(date +%s); INICIO_TS=$(date -Iseconds)
+  local err=/tmp/carga.err
+
+  # 3. integridade do gzip
+  gzip -t "$caminho" 2>"$err" || falhar "gzip -t falhou (arquivo corrompido ou incompleto): $(tail -c 300 "$err")"
+
+  # 4-5. restore em banco novo
+  psql_q -d postgres -c "drop database if exists scale_new with (force)" -c "create database scale_new" 2>"$err" \
+    || falhar "create database: $(tail -c 300 "$err")"
+  gunzip -c "$caminho" | psql -X -q -v ON_ERROR_STOP=1 -d scale_new >/dev/null 2>"$err" \
+    || falhar "restore falhou: $(tail -c 300 "$err")"
+
+  # 6. schema api, views e permissões
+  local f
+  for f in /sql/*.sql; do
+    psql_q -d scale_new -f "$f" >/dev/null 2>"$err" || falhar "$(basename "$f"): $(tail -c 300 "$err")"
+  done
+
+  # 7. histórico das cargas anteriores
+  if existe_db scale; then
+    psql_q -d scale -c "\copy api.carga to stdout" | psql_q -d scale_new -c "\copy api.carga from stdin" 2>"$err" \
+      || falhar "cópia do histórico: $(tail -c 300 "$err")"
+  fi
+
+  # 8. checagens
+  local dados_ate anterior v
+  dados_ate=$(psql_q -d scale_new -c "select max(data_hora) from public.registro_pesagem")
+  [[ -n "$dados_ate" ]] || falhar "dados_ate nulo: backup sem pesagens"
+  anterior=$(psql_q -d scale_new -c "select max(dados_ate) from api.carga where status = 'ok'")
+  if [[ -n "$anterior" && "$(psql_q -d postgres -v n="$dados_ate" -v a="$anterior" <<< \
+        "select :'n'::timestamptz >= :'a'::timestamptz")" != t ]]; then
+    falhar "dados_ate regrediu: $dados_ate < $anterior"
+  fi
+  for v in $(psql_q -d scale_new -c "select table_name from information_schema.role_table_grants
+             where grantee = 'ind_leitor' and table_schema = 'api' and privilege_type = 'SELECT'"); do
+    psql_q -d scale_new -c "set role ind_leitor" -c "select count(*) from api.$v" >/dev/null 2>"$err" \
+      || falhar "checagem api.$v: $(tail -c 300 "$err")"
+  done
+
+  psql_q -d scale_new -v arq="$ARQUIVO" -v ini="$INICIO_TS" -v ate="$dados_ate" >/dev/null <<'SQL'
+INSERT INTO api.carga (arquivo, iniciado_em, concluido_em, status, dados_ate)
+VALUES (:'arq', :'ini', now(), 'ok', :'ate');
+SQL
+
+  # 9. troca: ninguém reconecta em "scale" enquanto os nomes mudam
+  if existe_db scale; then
+    psql_q -d postgres >/dev/null 2>"$err" <<'SQL' || falhar "troca (bloqueio): $(tail -c 300 "$err")"
+ALTER DATABASE scale ALLOW_CONNECTIONS false;
+SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = 'scale' AND pid <> pg_backend_pid();
+SQL
+    if ! psql_q -1 -d postgres -c "alter database scale rename to scale_old" \
+                              -c "alter database scale_new rename to scale" 2>"$err"; then
+      psql_q -d postgres -c "alter database scale allow_connections true" || true
+      falhar "troca (rename): $(tail -c 300 "$err")"
+    fi
+    psql_q -d postgres -c "drop database scale_old with (force)"
+  else
+    psql_q -d postgres -c "alter database scale_new rename to scale"
+  fi
+  psql_q -d scale -c "notify pgrst, 'reload schema'"
+
+  log "carga arquivo=$ARQUIVO status=ok duracao=$(( $(date +%s) - INICIO ))s dados_ate=$dados_ate"
+}
+
 [[ "${CARREGAR_SO_FUNCOES:-}" == 1 ]] && return 0
+main "$@"
