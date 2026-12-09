@@ -1,0 +1,18 @@
+# Override de teste: usado só por tests/run.sh, projeto scale-ind-test.
+services:
+  ind_loader:
+    command: ["sleep", "infinity"]
+    volumes:
+      # substitui o volume real de backups por uma pasta com fixtures
+      - ./tests/.backups:/backups:ro
+
+  ind_proxy:
+    ports: !reset []
+    volumes:
+      - ./proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./tests/fixtures/chaves.map:/etc/nginx/chaves.map:ro
+
+  ind_teste:
+    image: curlimages/curl:8.11.1
+    entrypoint: ["sleep", "infinity"]
+    networks: [ind_rede]

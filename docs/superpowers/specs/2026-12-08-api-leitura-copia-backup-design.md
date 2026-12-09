@@ -1,7 +1,7 @@
 # API de leitura sobre cópia restaurada do backup — Design
 
 Data: 2026-12-08
-Status: proposta, aguardando aprovação
+Status: aprovado em 2026-12-09
 Substitui: `2026-12-03-api-leitura-indicadores-design.md` (abordagem A)
 
 ---
@@ -24,6 +24,9 @@ O Scale não recebe nenhuma linha de código nem de configuração.
 | Defasagem de até 1 dia é aceitável para o consumidor? | Sim |
 | Onde roda a cópia? | Mesma VPS do Scale |
 | O Scale pode ser alterado? | Não |
+| Quem consome? | SBR-custos, servidor interno da empresa (fora da VPS) |
+| Autenticação | Chave de API no cabeçalho `X-API-Key`, validada pelo `ind_proxy` |
+| Endereço | `indicadores-scale.laboratoriosobral.com.br` |
 | Horário do backup de produção | 22:00 (Fortaleza), diário — alterado em 2026-12-09 só por configuração (`BackupConfig`), sem código |
 
 ## 3. Objetivos
@@ -108,7 +111,8 @@ Projeto Docker Compose **separado** do Scale (ex.:
 |---|---|
 | `ind_db` | `postgres:15`, banco da cópia; volume próprio; sem porta publicada |
 | `ind_loader` | roda o script de carga (cron); monta o volume de backups **somente leitura** |
-| `ind_api` | PostgREST, ligado apenas a `ind_db` |
+| `ind_api` | PostgREST, ligado apenas a `ind_db`; sem acesso anônimo |
+| `ind_proxy` | nginx que valida a chave de API e repassa ao `ind_api` com JWT interno |
 
 - O volume de backups do Scale entra como volume `external` e `:ro`. O nome
   real precisa ser conferido na VPS com `docker volume ls` (o Compose prefixa
@@ -177,30 +181,39 @@ Os nomes exatos de tabela e coluna saem do schema do dump na hora de escrever
 
 ### 8.5 Autenticação
 
-O pedido original era usar o JWT do Scale. Isso não fecha mais:
+O consumidor envia **chave de API** no cabeçalho `X-API-Key`. O PostgREST só
+entende JWT, então a chave é trocada por JWT no `ind_proxy`:
 
-- Validar o token do Scale exigiria entregar o `SECRET_KEY` do Scale ao
-  PostgREST.
-- Qualquer usuário do Scale (inclusive operador) passaria a ler a API.
+```
+SBR-custos ─HTTPS + X-API-Key─▶ nginx do host (TLS) ─▶ ind_proxy ─JWT─▶ ind_api ─▶ ind_db
+```
 
-Proposta: JWT **próprio** do PostgREST (`jwt-secret` exclusivo da cópia),
-com token emitido para o consumidor contendo `role: ind_leitor` e `exp`.
+- `ind_proxy` confere a chave numa lista (`chave → nome do consumidor`), fora
+  do Git. Ausente ou inválida: 401. Válida: repassa com
+  `Authorization: Bearer <JWT interno>`, descartando qualquer `Authorization`
+  que o cliente tenha mandado.
+- O JWT interno (`role: ind_leitor`) nunca sai da VPS. Assinado com
+  `jwt-secret` exclusivo da cópia — o `SECRET_KEY` do Scale não é usado.
+- **Falha fechada:** o PostgREST roda sem papel anônimo. Requisição que chegue
+  sem passar pelo `ind_proxy` recebe 401.
+- Criar ou revogar chave: editar a lista e recarregar o `ind_proxy` (sem sudo).
+- O nome do consumidor vai para o log de acesso; a chave, não.
 
-- Emissão: script no `ind_loader` que gera o token com validade definida
-  (sugestão: 90 dias).
-- Revogação imediata: trocar o `jwt-secret` e reiniciar `ind_api`.
-- Sem token ou token inválido: 401. Papel sem permissão: 403 (resposta do
-  próprio PostgREST).
+Descartado: validar a chave dentro do banco (`db-pre-request`). Exigiria papel
+anônimo com leitura — um erro na função abriria os dados — e a lista de chaves
+teria de ser regravada a cada carga, porque o banco é recriado todo dia.
 
 ### 8.6 Exposição
 
-`ind_api` não publica porta para fora. Publica em `127.0.0.1:<porta>` e o
-proxy reverso do host (o mesmo que hoje atende o Scale) encaminha um
-subdomínio ou caminho dedicado com HTTPS. A configuração desse proxy fica
-**fora** do repositório do Scale.
+`ind_proxy` publica só em `127.0.0.1:8093`. O nginx do host atende
+`indicadores-scale.laboratoriosobral.com.br` com HTTPS (certbot) e encaminha
+para essa porta. A configuração do host exige `sudo` e fica com quem tem a
+senha; o arquivo vai pronto no repositório.
 
-Limite de requisições aplicado no proxy (`limit_req`), já que o PostgREST não
-tem throttle próprio.
+- Limite de requisições por consumidor no `ind_proxy` (`limit_req`).
+- Só `GET` e `HEAD`; demais métodos: 405.
+- Restrição ao IP público de saída da empresa: prevista, aplicada quando o IP
+  for informado.
 
 ### 8.7 Observabilidade
 
@@ -234,9 +247,7 @@ Consequências: com dump de ~1,4 MB o restore leva segundos, então a
 preocupação com disputa de recurso é pequena; a cópia fica disponível por volta
 das 23:00 com o dia anterior completo.
 
-Em aberto: quem é o consumidor (se for o BI-sobral, na mesma VPS, a leitura
-pode ser pela rede Docker interna, sem subdomínio nem HTTPS público) e a
-aprovação do JWT próprio (8.5).
+Em aberto: IP público de saída da empresa, para restringir o acesso (8.6).
 
 ## 11. Fora do escopo, registrado
 
