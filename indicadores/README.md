@@ -31,7 +31,7 @@ datas no horário de **Fortaleza** (`-03:00`).
 
 | Rota | Uma linha por | Colunas |
 |---|---|---|
-| `GET /meta` | — (uma linha só) | `arquivo`, `backup_em`, `carregado_em`, `dados_ate`, `ultima_falha_em`, `ultima_falha_erro` |
+| `GET /meta` | — (uma linha só) | `arquivo`, `backup_em`, `carregado_em`, `dados_ate`, `ultima_falha_em`, `ultima_falha_etapa` |
 | `GET /pesagens_dia` | dia × balança × produto × pesador | `dia`, `balanca_id`, `balanca`, `produto_id`, `produto`, `pesador`, `pesagens`, `liquido_total_g`, `liquido_medio_g` |
 | `GET /consumo_mp_dia` | dia × matéria-prima | `dia`, `materia_prima_id`, `materia_prima`, `codigo_interno`, `pesagens`, `consumido_g` |
 | `GET /ops_status` | dia de criação × status × produto | `dia_criacao`, `status` (`aberta`, `em_andamento`, `concluida`, `cancelada`), `produto_id`, `produto`, `ops`, `horas_media_conclusao` (null sem OP concluída) |
@@ -59,9 +59,10 @@ confira que leu todas as linhas.
 
 A cópia é do **backup das 22:00** e fica disponível por volta das **22:10–23:00**.
 `GET /meta` diz qual backup está publicado (`backup_em`) e a última pesagem
-presente (`dados_ate`). **Alerte se `dados_ate` tiver mais de 36 h.**
-`ultima_falha_erro` preenchido = a carga mais recente falhou e a API segue com a
-cópia anterior.
+presente (`dados_ate`). **Alerte se `backup_em` tiver mais de 27 h** ou se
+`ultima_falha_etapa` vier preenchido (a carga mais recente falhou e a API segue com
+a cópia anterior). Não use `dados_ate` para alertar: não há pesagem à noite, em
+fins de semana nem feriados, então ele envelhece mesmo com a cópia em dia.
 
 ### Códigos de resposta
 
@@ -141,7 +142,10 @@ Novo `IND_JWT_SECRET` no `.env` → `bash scripts/gerar_jwt.sh` → novo `IND_JW
 
 ### Se a carga falhar
 
-A API continua no ar com a cópia anterior; `/meta` mostra `ultima_falha_erro`.
+A API continua no ar com a cópia anterior; `/meta` mostra `ultima_falha_etapa`
+(`gzip`, `restore`, `sql`, `historico`, `checagem`, `regressao`, `troca`…). O texto
+completo do erro fica só em `api.carga.erro` e no log — nunca na API, porque pode
+conter linhas do dump.
 A próxima tentativa é automática em até 1 h. Falha em `gzip -t` ou no restore
 significa que **o backup do Scale não serve para recuperação** — tratar como
 incidente do backup, não só da API.

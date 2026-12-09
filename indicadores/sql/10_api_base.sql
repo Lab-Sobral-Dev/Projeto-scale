@@ -13,7 +13,8 @@ CREATE TABLE api.carga (
   iniciado_em  timestamptz NOT NULL,
   concluido_em timestamptz,
   status       text        NOT NULL CHECK (status IN ('ok', 'falha')),
-  erro         text,
+  etapa        text,  -- rótulo fixo da etapa que falhou; é o único detalhe exposto em /meta
+  erro         text,  -- stderr bruto (pode conter linhas do dump): nunca exposto na API
   dados_ate    timestamptz
 );
 GRANT SELECT ON api.carga TO ind_dono;
@@ -36,7 +37,7 @@ SELECT ok.arquivo,
        ok.concluido_em                              AS carregado_em,
        ok.dados_ate,
        falha.iniciado_em                            AS ultima_falha_em,
-       falha.erro                                   AS ultima_falha_erro
+       falha.etapa                                  AS ultima_falha_etapa
 FROM ok LEFT JOIN falha ON true;
 
 GRANT SELECT ON api.meta TO ind_leitor;
