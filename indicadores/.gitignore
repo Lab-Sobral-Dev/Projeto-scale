@@ -1,0 +1,4 @@
+.env
+!tests/.env.test
+proxy/chaves.map
+tests/.backups/

@@ -1,0 +1,2 @@
+# Override de teste: usado só por tests/run.sh, projeto scale-ind-test.
+services: {}
