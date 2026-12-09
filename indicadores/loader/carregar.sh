@@ -90,8 +90,18 @@ SQL
 
   # 9. troca: ninguém reconecta em "scale" enquanto os nomes mudam
   if existe_db scale; then
-    psql_q -d postgres >/dev/null 2>"$err" <<'SQL' || falhar "troca (bloqueio): $(tail -c 300 "$err")"
-ALTER DATABASE scale ALLOW_CONNECTIONS false;
+    psql_q -d postgres -c "alter database scale allow_connections false" 2>"$err" \
+      || falhar "troca (bloqueio): $(tail -c 300 "$err")"
+    # Conexão do pool derrubada no meio vira erro na próxima requisição. O PostgREST fecha
+    # as ociosas sozinho (PGRST_DB_POOL_MAX_IDLETIME); espera por elas antes de forçar.
+    # O listener (LISTEN pgrst) nunca fica ocioso por tempo: esse é sempre encerrado.
+    local espera
+    for espera in $(seq "${ESPERA_POOL_SEGUNDOS:-30}"); do
+      [[ "$(psql_q -d postgres -c "select count(*) from pg_stat_activity where datname = 'scale'
+             and pid <> pg_backend_pid() and query !~* '^\s*listen'")" == 0 ]] && break
+      sleep 1
+    done
+    psql_q -d postgres >/dev/null 2>"$err" <<'SQL' || falhar "troca (encerrar conexões): $(tail -c 300 "$err")"
 SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = 'scale' AND pid <> pg_backend_pid();
 SQL
     if ! psql_q -1 -d postgres -c "alter database scale rename to scale_old" \

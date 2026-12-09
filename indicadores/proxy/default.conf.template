@@ -1,0 +1,51 @@
+# ind_proxy: troca a chave de API (X-API-Key) pelo JWT interno do PostgREST (spec 8.5).
+# Só ${IND_*} é substituído (NGINX_ENVSUBST_FILTER); variáveis do nginx ficam intactas.
+
+# chaves têm 64 caracteres: o bucket padrão (64) não comporta
+map_hash_bucket_size 128;
+
+# chave -> nome do consumidor. Arquivo fora do Git, linhas: "<chave>" "<nome>";
+map $http_x_api_key $consumidor {
+    default "";
+    include /etc/nginx/chaves.map;
+}
+
+limit_req_zone $consumidor zone=ind:1m rate=5r/s;
+
+# nunca registrar a chave; só o nome do consumidor
+log_format ind '$time_iso8601 xff="$http_x_forwarded_for" consumidor="$consumidor" '
+               '"$request" $status $body_bytes_sent $request_time';
+
+server {
+    listen 80;
+    server_name _;
+    access_log /dev/stdout ind;
+    charset utf-8;
+    default_type application/json;
+
+    resolver 127.0.0.11 valid=10s;
+    set $upstream http://ind_api:3000;
+
+    location / {
+        if ($consumidor = "") {
+            return 401 '{"erro":"chave de API ausente ou inválida"}';
+        }
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405 '{"erro":"somente GET"}';
+        }
+
+        limit_req zone=ind burst=20 nodelay;
+        limit_req_status 429;
+        error_page 429 @limite;
+
+        proxy_set_header Authorization "Bearer ${IND_JWT}";
+        proxy_set_header X-Api-Key "";
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_pass $upstream;
+    }
+
+    location @limite {
+        default_type application/json;
+        return 429 '{"erro":"limite de requisições excedido"}';
+    }
+}

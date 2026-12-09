@@ -46,6 +46,42 @@ services:
       resources:
         limits: {cpus: "0.5", memory: 256M}
 
+  ind_api:
+    image: postgrest/postgrest:v12.2.3
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://ind_autenticador:${IND_AUTH_PASSWORD}@ind_db:5432/scale
+      PGRST_DB_SCHEMAS: api
+      # sem PGRST_DB_ANON_ROLE: requisição sem JWT válido recebe 401 (falha fechada)
+      PGRST_JWT_SECRET: ${IND_JWT_SECRET}
+      PGRST_DB_MAX_ROWS: "10000"
+      PGRST_ADMIN_SERVER_PORT: "3001"
+      # fecha conexões ociosas logo: a troca diária do banco espera por elas (loader, passo 9)
+      PGRST_DB_POOL_MAX_IDLETIME: "5"
+    depends_on:
+      ind_db: {condition: service_healthy}
+    networks: [ind_rede]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 128M}
+
+  ind_proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    environment:
+      IND_JWT: ${IND_JWT}
+      NGINX_ENVSUBST_FILTER: "^IND_"
+    volumes:
+      - ./proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./proxy/chaves.map:/etc/nginx/chaves.map:ro
+    ports:
+      - "127.0.0.1:8093:80"
+    depends_on: [ind_api]
+    networks: [ind_rede]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 64M}
+
 volumes:
   ind_pgdata:
   # Backups gerados pelo Scale. Só leitura; external: nunca é apagado por "down -v".
